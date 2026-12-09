@@ -51,11 +51,17 @@ type spelling struct {
 	kind metrology.Kind
 }
 
-// entry is what a spelling resolves to: the unit, the power of ten the prefix
-// in the spelling stands for, and whether this is the unit's own spelling
-// rather than a prefixed one.
+// entry is what a spelling resolves to: the unit, the spelling as the unit
+// writes it, the power of ten the prefix in the spelling stands for, and
+// whether this is the unit's own spelling rather than a prefixed one.
+//
+// The text is kept because the key it is indexed under is folded (see [fold]):
+// "μA" and "µA" find the same entry, and the unit that comes back prints the
+// way the library writes it, so the round trip holds for every text the
+// library produces.
 type entry struct {
 	unit      metrology.Unit
+	text      string
 	exponent  int
 	canonical bool
 }
@@ -68,8 +74,9 @@ type entry struct {
 //
 // The zero Parser knows no units at all. Use [New] or [Default].
 type Parser struct {
-	units map[spelling]entry
-	kind  metrology.Kind
+	units      map[spelling]entry
+	kind       metrology.Kind
+	asciiMicro bool
 }
 
 // New returns a parser over the given units.
@@ -88,8 +95,9 @@ func New(units []metrology.Unit) Parser {
 	p := Parser{units: make(map[spelling]entry, len(units)*8)}
 	for _, u := range units {
 		for i, sp := range u.Symbol().Spellings() {
-			p.add(spelling{text: sp.Text, kind: u.Kind()}, entry{
+			p.add(spelling{text: fold(sp.Text), kind: u.Kind()}, entry{
 				unit:      u,
+				text:      sp.Text,
 				exponent:  sp.Exponent,
 				canonical: i == 0,
 			})
@@ -125,6 +133,22 @@ func Default() Parser { return defaultParser() }
 // unaffected: "°C" is a point whatever this parser prefers.
 func (p Parser) Prefer(kind metrology.Kind) Parser {
 	p.kind = kind
+	return p
+}
+
+// ASCIIMicro returns a copy of this parser that also reads a leading ASCII "u"
+// as the micro prefix: "uA" as µA, "us" as µs, "um/s" as µm/s.
+//
+// Plain-text sources write it that way because they have no µ to write, but
+// "u" is not an SI symbol and the default parser does not read it. With this
+// option it is read only where the spelling with µ in its place is one the
+// parser indexes and the spelling as given is not — so a unit of a caller's own
+// that is spelled with a leading u keeps its spelling, and "u" alone stays
+// whatever it is in the catalogue, if anything. The option widens what is read
+// and changes nothing that is written: a magnitude read from "5 us" prints as
+// "5 µs".
+func (p Parser) ASCIIMicro() Parser {
+	p.asciiMicro = true
 	return p
 }
 
@@ -223,9 +247,9 @@ func sameScale(a, b metrology.Unit) bool {
 // otherwise in the one the catalogue has: "°C" is a point on a scale even for a
 // parser that reads "K" as a span.
 func (p Parser) lookup(text string) (metrology.Unit, bool) {
-	e, ok := p.units[spelling{text: text, kind: p.kind}]
-	if !ok {
-		e, ok = p.units[spelling{text: text, kind: p.otherKind()}]
+	e, ok := p.find(fold(text))
+	if !ok && p.asciiMicro && strings.HasPrefix(text, "u") {
+		e, ok = p.find(fold("µ" + text[1:]))
 	}
 	if !ok {
 		return metrology.Unit{}, false
@@ -233,8 +257,44 @@ func (p Parser) lookup(text string) (metrology.Unit, bool) {
 	if e.exponent == 0 {
 		return e.unit, true
 	}
-	return prefixedUnit(e.unit, e.exponent, text), true
+	return prefixedUnit(e.unit, e.exponent, e.text), true
 }
+
+// find looks up a folded spelling in both readings, the preferred one first.
+func (p Parser) find(key string) (entry, bool) {
+	e, ok := p.units[spelling{text: key, kind: p.kind}]
+	if !ok {
+		e, ok = p.units[spelling{text: key, kind: p.otherKind()}]
+	}
+	return e, ok
+}
+
+// folding maps the code points that Unicode itself declares to be another
+// character onto the one the catalogue writes.
+//
+//	U+03BC μ GREEK SMALL LETTER MU   → U+00B5 µ MICRO SIGN
+//	U+2126 Ω OHM SIGN                → U+03A9 Ω GREEK CAPITAL LETTER OMEGA
+//	U+212A K KELVIN SIGN             → U+004B K LATIN CAPITAL LETTER K
+//	U+212B Å ANGSTROM SIGN           → U+00C5 Å LATIN CAPITAL LETTER A WITH RING ABOVE
+//
+// The last three are canonical equivalences — NFC itself replaces them — and
+// the first is the compatibility mapping of NFKC read backwards, because the
+// catalogue prints the micro sign. That is the whole table, and it is a table
+// on purpose: each line is a statement by the Unicode standard that two code
+// points are one character, so folding them guesses nothing (D12). Full NFKC is
+// not applied, because it also folds what is not the same character for a unit:
+// it turns "m²" into "m2" and "mmH₂O" into "mmH2O".
+var folding = strings.NewReplacer(
+	"\u03bc", "\u00b5",
+	"\u2126", "\u03a9",
+	"\u212a", "K",
+	"\u212b", "\u00c5",
+)
+
+// fold brings a spelling into the form it is indexed under. A spelling with
+// none of the folded code points in it — every spelling the library writes —
+// comes back as it is.
+func fold(text string) string { return folding.Replace(text) }
 
 // otherKind is the reading this parser falls back to.
 func (p Parser) otherKind() metrology.Kind {

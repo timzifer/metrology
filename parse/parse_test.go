@@ -9,6 +9,7 @@ import (
 	"github.com/timzifer/metrology/dimension"
 	"github.com/timzifer/metrology/parse"
 	"github.com/timzifer/metrology/symbol"
+	"github.com/timzifer/metrology/units/datarate"
 	"github.com/timzifer/metrology/units/duration"
 	"github.com/timzifer/metrology/units/energy"
 	"github.com/timzifer/metrology/units/frequency"
@@ -614,5 +615,136 @@ func TestExpressionDoesNotAdoptAUnitWithAnotherPiExponent(t *testing.T) {
 	}
 	if pi := named.Factor().Pi; pi != 1 {
 		t.Errorf("the named unit came back with π^%d, want π^1", pi)
+	}
+}
+
+// Four code points are another character by Unicode's own word, and a data
+// sheet run through PDF text extraction writes them: the Greek mu for the micro
+// sign, and the ohm, kelvin and ångström signs for the letters. They read as the
+// unit the catalogue spells, and what comes back prints the catalogue's
+// spelling, so the text the library writes is unchanged (issue #21).
+func TestFoldedCodePoints(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"5 μA", "5 µA"},     // GREEK SMALL LETTER MU
+		{"5 µA", "5 µA"},     // MICRO SIGN, as before
+		{"2 μs", "2 µs"},     // a prefix on a static-free SI symbol
+		{"3 μm/s", "3 µm/s"}, // inside a catalogue quotient
+		{"4.7 kΩ", "4.7 kΩ"}, // OHM SIGN, prefixed
+		{"10 Ω", "10 Ω"},     // OHM SIGN, alone
+		{"1 μV/Ω", "1 µV/Ω"}, // both, in an expression
+		{"300 K", "300 K"},   // KELVIN SIGN
+		{"1.5 Å", "1.5 Å"},   // ANGSTROM SIGN
+		{"2 μL", "2 µL"},     // the litre's own prefix table
+	} {
+		m, err := parse.Measurement(tc.in)
+		if err != nil {
+			t.Errorf("%q: %v", tc.in, err)
+			continue
+		}
+		if got := m.String(); got != tc.want {
+			t.Errorf("%q = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	// The folded spelling is the same unit, not merely the same scale.
+	greek, err := parse.Unit("kΩ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalogue, err := parse.Unit("kΩ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !greek.Equal(catalogue) {
+		t.Errorf("k\\u2126 = %v, want %v", greek, catalogue)
+	}
+}
+
+// The ASCII "u" is not an SI symbol: it reads as micro only on a parser that
+// asks for it, and only where the µ spelling is one the parser knows.
+func TestASCIIMicro(t *testing.T) {
+	if _, err := parse.Measurement("5 uA"); !errors.Is(err, parse.ErrUnknownUnit) {
+		t.Errorf("default parser read \"5 uA\": err = %v, want ErrUnknownUnit", err)
+	}
+	p := parse.Default().ASCIIMicro()
+	for _, tc := range []struct{ in, want string }{
+		{"5 uA", "5 µA"},
+		{"2 us", "2 µs"},
+		{"3 um/s", "3 µm/s"},
+		{"1 uV/Hz", "1 µV/Hz"},
+		{"7 mA", "7 mA"}, // nothing else changes
+	} {
+		m, err := p.Measurement(tc.in)
+		if err != nil {
+			t.Errorf("%q: %v", tc.in, err)
+			continue
+		}
+		if got := m.String(); got != tc.want {
+			t.Errorf("%q = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	// A "u" that is not followed by a spelling the parser knows stays unknown.
+	for _, in := range []string{"1 u", "1 ubar", "1 uX"} {
+		if _, err := p.Measurement(in); !errors.Is(err, parse.ErrUnknownUnit) {
+			t.Errorf("%q: err = %v, want ErrUnknownUnit", in, err)
+		}
+	}
+	// A unit spelled with a leading u keeps its spelling.
+	unit := metrology.MustUnit(metrology.UnitDef{
+		Dimension: dimension.One, Symbol: symbol.Static("us"),
+	})
+	mine := parse.New(append([]metrology.Unit{unit}, duration.Second)).ASCIIMicro()
+	got, err := mine.Unit("us")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Equal(unit) {
+		t.Errorf("us = %v, want the caller's own unit", got)
+	}
+	if got, err := mine.Unit("ums"); err == nil {
+		t.Errorf("ums = %v, want an error: \"µms\" is not a spelling", got)
+	}
+}
+
+// A data rate reads in both spellings a data sheet uses, prefixed on the bit
+// and on the abbreviation, and prints as it was read (issue #22).
+func TestDataRate(t *testing.T) {
+	for _, tc := range []struct{ in, want, inBase string }{
+		{"9600 bit/s", "9600 bit/s", "9600 bit/s"},
+		{"100 kbit/s", "100 kbit/s", "100000 bit/s"},
+		{"1.5 Mbit/s", "1.5 Mbit/s", "1500000 bit/s"},
+		{"10 Gbit/s", "10 Gbit/s", "10000000000 bit/s"},
+		{"115200 bps", "115200 bps", "115200 bit/s"},
+		{"56 kbps", "56 kbps", "56000 bit/s"},
+		{"100 Mbps", "100 Mbps", "100000000 bit/s"},
+		{"2.5 Gbps", "2.5 Gbps", "2500000000 bit/s"},
+	} {
+		m, err := parse.Measurement(tc.in)
+		if err != nil {
+			t.Errorf("%q: %v", tc.in, err)
+			continue
+		}
+		if got := m.String(); got != tc.want {
+			t.Errorf("%q = %q, want %q", tc.in, got, tc.want)
+		}
+		if m.Quantity() != datarate.Quantity {
+			t.Errorf("%q carries the tag %q, want %q", tc.in, m.Quantity(), datarate.Quantity)
+		}
+		base, err := m.To(datarate.BitPerSecond)
+		if err != nil {
+			t.Errorf("%q: %v", tc.in, err)
+			continue
+		}
+		if got := base.String(); got != tc.inBase {
+			t.Errorf("%q = %q, want %q", tc.in, got, tc.inBase)
+		}
+	}
+	// One megabit per second is not one megahertz.
+	m, err := parse.Measurement("1 Mbit/s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	//unitvet:ignore the assertion is that this conversion fails
+	if _, err := m.To(frequency.Hertz); !errors.Is(err, metrology.ErrQuantity) {
+		t.Errorf("1 Mbit/s converted to hertz: %v", err)
 	}
 }

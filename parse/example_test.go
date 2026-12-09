@@ -94,6 +94,27 @@ func ExampleParser_Prefer() {
 	// -268.15 °C <nil>
 }
 
+func ExampleParser_ASCIIMicro() {
+	// The Greek mu and the ohm sign of a PDF data sheet are read by every
+	// parser: Unicode declares them the characters the catalogue writes.
+	r, err := parse.Measurement("4.7 k\u2126")
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(r)
+
+	// The ASCII u of a plain-text source is not an SI symbol, and is read as
+	// micro only by a parser that asks for it. Either way the library writes µ.
+	i, err := parse.Default().ASCIIMicro().Measurement("20 uA")
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(i)
+	// Output:
+	// 4.7 kΩ
+	// 20 µA
+}
+
 func ExampleNew() {
 	// A program with units of its own parses them with the same code as the
 	// shipped catalogue: a parser is a value holding what it knows (D7).
