@@ -84,7 +84,7 @@ u, ok := catalog.Canonical(dim, kind, frequency.Quantity)
 
 It goes in the quantity package rather than in `catalog`, because that is the
 package a caller already imports for the units, and reaching a tag through
-`catalog` would pull all forty-four quantity packages in behind it. The tags
+`catalog` would pull all forty-six quantity packages in behind it. The tags
 are therefore *reserved names of this catalogue*, not of the type: `Quantity`
 stays a `string` and a caller's own catalogue declares its own constants for its
 own tags. Two catalogues in one program that spell one dimension differently are

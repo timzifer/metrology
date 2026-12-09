@@ -1,6 +1,6 @@
 # 6. The catalogue
 
-The catalogue is two files. `catalog/catalog.yaml` holds **90 units across 44
+The catalogue is two files. `catalog/catalog.yaml` holds **93 units across 46
 quantity packages**: all seven SI base units, all twenty-two named derived
 units, and the non-SI units of NIST SP 811 that process engineering uses.
 `catalog/customary.yaml` holds **14 customary units in three packages** grouped
@@ -16,7 +16,8 @@ whichever file each half is written in.
 | Mechanics, heat, material data | area, volume, velocity, acceleration, density, concentration, mass flow, volume flow, viscosity and kinematic viscosity, surface tension, thermal conductivity, specific heat |
 | Process-engineering non-SI | bar, torr, mmHg, mmH₂O, atm, l and l/min, m³/h, kWh, ppm and ppb, °F, t, min, h, d |
 | CGS and other legacy units | dyne, erg, poise, stokes, gauss, maxwell, curie, rem, calorie, electronvolt, ångström, barn, are, hectare |
-| Dimensionless | ratio, plane angle, solid angle — separated by the quantity tag of D6 |
+| Dimensionless | ratio, plane angle, solid angle, information (bit) — separated by the quantity tag of D6 |
+| Electronics | data rate: bit/s and bps, both prefixable (kbit/s, Mbps) — T⁻¹ like the hertz, and kept apart from it by the tag |
 | Defined through π (D20) | degree, arcminute, arcsecond, gon; the oersted with the ampere per metre; the parsec with the astronomical unit |
 | Customary (`units/customary`, D19) | in, ft, yd, mi, lb, oz, lbf, psi — every one exact by the 1959 agreement |
 | Customary, by system | `us` and `imperial`: galUS/galImp, flozUS/flozImp, tonUS/tonImp — the bare `gal` names nothing |

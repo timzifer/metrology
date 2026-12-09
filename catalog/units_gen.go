@@ -18,6 +18,7 @@ import (
 	"github.com/timzifer/metrology/units/customary"
 	"github.com/timzifer/metrology/units/customary/imperial"
 	"github.com/timzifer/metrology/units/customary/us"
+	"github.com/timzifer/metrology/units/datarate"
 	"github.com/timzifer/metrology/units/density"
 	"github.com/timzifer/metrology/units/dose"
 	"github.com/timzifer/metrology/units/duration"
@@ -28,6 +29,7 @@ import (
 	"github.com/timzifer/metrology/units/frequency"
 	"github.com/timzifer/metrology/units/illuminance"
 	"github.com/timzifer/metrology/units/inductance"
+	"github.com/timzifer/metrology/units/information"
 	"github.com/timzifer/metrology/units/interval"
 	"github.com/timzifer/metrology/units/kinematicviscosity"
 	"github.com/timzifer/metrology/units/length"
@@ -66,6 +68,9 @@ var all = []metrology.Unit{
 	pressure.Bar,                            // bar
 	area.Barn,                               // barn
 	activity.Becquerel,                      // becquerel
+	information.Bit,                         // bit
+	datarate.BitPerSecond,                   // bit_per_second
+	datarate.BPS,                            // bps
 	energy.Calorie,                          // calorie
 	luminosity.Candela,                      // candela
 	temperature.Celsius,                     // celsius
@@ -167,6 +172,8 @@ var canonical = map[key]metrology.Unit{
 	{dim: current.Ampere.Dimension(), kind: metrology.Interval, quantity: ""}:                                             current.Ampere,
 	{dim: fieldstrength.AmperePerMetre.Dimension(), kind: metrology.Interval, quantity: ""}:                               fieldstrength.AmperePerMetre,
 	{dim: activity.Becquerel.Dimension(), kind: metrology.Interval, quantity: "radioactivity"}:                            activity.Becquerel,
+	{dim: information.Bit.Dimension(), kind: metrology.Interval, quantity: "information"}:                                 information.Bit,
+	{dim: datarate.BitPerSecond.Dimension(), kind: metrology.Interval, quantity: "data rate"}:                             datarate.BitPerSecond,
 	{dim: luminosity.Candela.Dimension(), kind: metrology.Interval, quantity: "luminous intensity"}:                       luminosity.Candela,
 	{dim: charge.Coulomb.Dimension(), kind: metrology.Interval, quantity: ""}:                                             charge.Coulomb,
 	{dim: volume.CubicMetre.Dimension(), kind: metrology.Interval, quantity: ""}:                                          volume.CubicMetre,
@@ -223,6 +230,9 @@ var bySymbol = map[symbolKey]metrology.Unit{
 	{text: "bar", kind: metrology.Interval}:      pressure.Bar,
 	{text: "b", kind: metrology.Interval}:        area.Barn,
 	{text: "Bq", kind: metrology.Interval}:       activity.Becquerel,
+	{text: "bit", kind: metrology.Interval}:      information.Bit,
+	{text: "bit/s", kind: metrology.Interval}:    datarate.BitPerSecond,
+	{text: "bps", kind: metrology.Interval}:      datarate.BPS,
 	{text: "cal", kind: metrology.Interval}:      energy.Calorie,
 	{text: "cd", kind: metrology.Interval}:       luminosity.Candela,
 	{text: "°C", kind: metrology.Absolute}:       temperature.Celsius,

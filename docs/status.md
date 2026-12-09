@@ -71,7 +71,7 @@ where the question was:
   becquerel, the run time refuses the conflict in every additive operation and
   every conversion, and `unitvet` follows the tag through the products that drop
   it. The type stays a `string`, because the catalogue is data (D8) and the set
-  of quantities is open — ten of the ninety units carry a tag.
+  of quantities is open — nineteen of the ninety-three units carry a tag.
   **Whose namespace?** This catalogue's (D16). Every tagged package declares its
   own constant — `frequency.Quantity` — and the unit definitions are generated
   from it. Not the *type's*: a caller's catalogue declares its own tags, two
