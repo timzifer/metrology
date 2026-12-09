@@ -13,10 +13,12 @@ import (
 	"github.com/timzifer/metrology/units/area"
 	"github.com/timzifer/metrology/units/customary/imperial"
 	"github.com/timzifer/metrology/units/customary/us"
+	"github.com/timzifer/metrology/units/datarate"
 	"github.com/timzifer/metrology/units/dose"
 	"github.com/timzifer/metrology/units/energy"
 	"github.com/timzifer/metrology/units/force"
 	"github.com/timzifer/metrology/units/frequency"
+	"github.com/timzifer/metrology/units/information"
 	"github.com/timzifer/metrology/units/interval"
 	"github.com/timzifer/metrology/units/kinematicviscosity"
 	"github.com/timzifer/metrology/units/length"
@@ -84,6 +86,19 @@ func TestQuantitiesSharingADimension(t *testing.T) {
 	//unitvet:ignore the assertion is that this addition fails
 	if _, err := absorbeddose.Gray.Of(1).Add(dose.Sievert.Of(1)); !errors.Is(err, metrology.ErrQuantity) {
 		t.Errorf("a gray was added to a sievert: %v", err)
+	}
+	// A data rate is T⁻¹ as well, and one megabit per second is not one
+	// megahertz (issue #22).
+	if datarate.BitPerSecond.Dimension() != frequency.Hertz.Dimension() {
+		t.Fatal("the bit per second and the hertz no longer share a dimension")
+	}
+	//unitvet:ignore the assertion is that this conversion fails
+	if _, err := datarate.BitPerSecond.Of(1).To(frequency.Hertz); !errors.Is(err, metrology.ErrQuantity) {
+		t.Errorf("1 bit/s converted to hertz: %v", err)
+	}
+	//unitvet:ignore the assertion is that this addition fails
+	if _, err := information.Bit.Of(8).Add(angle.Radian.Of(1)); !errors.Is(err, metrology.ErrQuantity) {
+		t.Errorf("a bit was added to a radian: %v", err)
 	}
 	if _, err := angle.Radian.Of(1).Add(ratio.One.Of(1)); err != nil {
 		t.Errorf("an untagged ratio would not join a plane angle: %v", err)
@@ -175,6 +190,9 @@ func TestBySymbol(t *testing.T) {
 		{"m³/h", metrology.Interval, volumeflow.CubicMetrePerHour},
 		{"Hz", metrology.Interval, frequency.Hertz},
 		{"Bq", metrology.Interval, activity.Becquerel},
+		{"bit/s", metrology.Interval, datarate.BitPerSecond},
+		{"bps", metrology.Interval, datarate.BPS},
+		{"bit", metrology.Interval, information.Bit},
 		{"°C", metrology.Absolute, temperature.Celsius},
 		// The same text, two kinds, two units. This is why the kind is part of
 		// the key rather than a detail of the value.

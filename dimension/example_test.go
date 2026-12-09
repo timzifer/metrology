@@ -30,3 +30,20 @@ func ExampleDimension_Reciprocal() {
 	fmt.Println(frequency, dimension.Product(frequency, dimension.T))
 	// Output: T⁻¹ 1
 }
+
+func ExampleDimension_Sqrt() {
+	perSecond := dimension.T.Reciprocal()
+	root, ok := perSecond.Sqrt()
+	fmt.Println(root, ok)
+
+	// A half is not visible through the integer accessors: ask first.
+	fmt.Println(root.IsIntegral(), root.Time(), root.Halves().Time)
+
+	// A quarter is not a dimension.
+	_, ok = root.Sqrt()
+	fmt.Println(ok)
+	// Output:
+	// T⁻¹ᐟ² true
+	// false -1 1
+	// false
+}

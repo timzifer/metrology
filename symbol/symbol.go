@@ -1,7 +1,7 @@
 // Package symbol renders unit symbols and picks the SI prefix for a magnitude.
 //
 // A [Symbol] is a concrete value type, not an interface (D1). The forms it
-// takes — static, SI-prefixable, product, quotient — differ only in rendering
+// takes — static, SI-prefixable, product, quotient, root — differ only in rendering
 // and in which prefixes they accept, which is a switch, not a hierarchy: an
 // interface would box on every use and buy no extension point, because only
 // this package knows how to scale what it renders.
@@ -28,6 +28,7 @@ const (
 	formLitre                // the historic litre prefixes: µ, m, c, d, h
 	formProduct              // N·m
 	formQuotient             // m/s
+	formRoot                 // √Hz, √(m/s): the square root of its one part (D22)
 )
 
 // Symbol is the printable form of a unit.
@@ -160,6 +161,21 @@ func Quotient(numerator, denominator Symbol) Symbol {
 	return Symbol{form: formQuotient, parts: []Symbol{numerator, denominator}}
 }
 
+// Sqrt returns the symbol of a square root, rendered √Hz.
+//
+// The radicand takes no prefix, and neither does the root: a prefix in front of
+// √Hz would scale the root and inside it the radicand, and the two are a square
+// apart — √kHz is not k√Hz. Spelling neither is what keeps nV/√Hz exact, the
+// one form a data sheet writes (D22). A radicand that joins units or carries an
+// exponent is bracketed, √(m/s) and √(m³), so that the root cannot be read as
+// covering less than it does.
+//
+// Roots are not gathered by [Product]: √Hz·√Hz stays as written, the way a
+// static symbol does, because a root carries its power in its text.
+func Sqrt(radicand Symbol) Symbol {
+	return Symbol{form: formRoot, parts: []Symbol{radicand}}
+}
+
 // String renders the symbol without a prefix: the form in which a unit is
 // named, as opposed to the form in which a magnitude is printed.
 func (s Symbol) String() string {
@@ -172,6 +188,12 @@ func (s Symbol) String() string {
 		return strings.Join(s.partStrings(), "·")
 	case formQuotient:
 		return s.parts[0].String() + "/" + s.denominatorString()
+	case formRoot:
+		radicand := s.parts[0].String()
+		if needsBrackets(radicand) {
+			radicand = "(" + radicand + ")"
+		}
+		return "√" + radicand
 	default: // formStatic, formLitre
 		return s.text
 	}
@@ -201,7 +223,7 @@ func (s Symbol) partStrings() []string {
 	out := make([]string, len(s.parts))
 	for i, p := range s.parts {
 		out[i] = p.String()
-		if i > 0 && strings.ContainsRune(out[i], '/') {
+		if i > 0 && p.form != formRoot && strings.ContainsRune(out[i], '/') {
 			out[i] = "(" + out[i] + ")"
 		}
 	}
@@ -223,7 +245,9 @@ func (s Symbol) partStrings() []string {
 // to its own symbol and J/m² is unambiguous.
 func (s Symbol) denominatorString() string {
 	den := s.parts[1].String()
-	if composite(den) {
+	// A root brackets its own radicand, so √(m/s) is one unit whatever it
+	// stands behind: V/√(m/s) reads one way only.
+	if s.parts[1].form != formRoot && composite(den) {
 		return "(" + den + ")"
 	}
 	return den

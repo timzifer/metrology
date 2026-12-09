@@ -26,3 +26,4 @@ expensive, that is noted.
 - [D19 — Customary units are a subpackage: `units/customary`](D19-customary-units-are-a-subpackage-units-customary.md)
 - [D20 — Symbolic factors: one π exponent beside the fraction](D20-symbolic-factors-one-exponent-beside-the-fraction.md)
 - [D21 — GUM propagation: `metrology/gum`, linear terms with provenance](D21-gum-propagation-metrology-gum-linear-terms-with-provenance.md)
+- [D22 — Half exponents and exact roots, additive inside `v1`](D22-half-exponents-and-exact-roots.md)

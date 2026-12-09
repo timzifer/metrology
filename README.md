@@ -73,7 +73,7 @@ and the catalogue index:
   source: NIST SP 811 (2008), Appendix B.8
 ```
 
-It holds **90 units across 44 quantity packages**: all seven SI base units, all
+It holds **93 units across 46 quantity packages**: all seven SI base units, all
 twenty-two named derived units, the CGS and legacy units that still appear in
 data sheets, and the non-SI units of NIST SP 811 that process engineering uses.
 A second file adds **14 customary units** in `units/customary` — the inch, foot,

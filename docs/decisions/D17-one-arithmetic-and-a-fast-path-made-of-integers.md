@@ -40,7 +40,7 @@ is D1's boxing argument in this exact setting.
 does not stay in `measurement.go`:
 
 - **The catalogue instantiates.** The units of [section 6](../catalogue.md) are package-level
-  `var`s of type `metrology.Unit` across forty-four packages (D7, D8). Generic,
+  `var`s of type `metrology.Unit` across forty-six packages (D7, D8). Generic,
   each of them is *one* instantiation, so a second backend needs a second set —
   the generator emits every quantity package twice, or the fast units are
   converted from the exact ones at run time. If it is conversion, the type

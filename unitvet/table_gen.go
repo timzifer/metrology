@@ -21,6 +21,9 @@ var catalogue = map[string]scale{
 	"github.com/timzifer/metrology/units/pressure.Bar":                            {dim: dimension.New(dimension.Exponents{Time: -2, Length: -1, Mass: 1})},                        // bar
 	"github.com/timzifer/metrology/units/area.Barn":                               {dim: dimension.New(dimension.Exponents{Length: 2})},                                            // barn
 	"github.com/timzifer/metrology/units/activity.Becquerel":                      {dim: dimension.New(dimension.Exponents{Time: -1}), quantity: "radioactivity"},                  // becquerel
+	"github.com/timzifer/metrology/units/information.Bit":                         {dim: dimension.New(dimension.Exponents{}), quantity: "information"},                            // bit
+	"github.com/timzifer/metrology/units/datarate.BitPerSecond":                   {dim: dimension.New(dimension.Exponents{Time: -1}), quantity: "data rate"},                      // bit_per_second
+	"github.com/timzifer/metrology/units/datarate.BPS":                            {dim: dimension.New(dimension.Exponents{Time: -1}), quantity: "data rate"},                      // bps
 	"github.com/timzifer/metrology/units/energy.Calorie":                          {dim: dimension.New(dimension.Exponents{Time: -2, Length: 2, Mass: 1})},                         // calorie
 	"github.com/timzifer/metrology/units/luminosity.Candela":                      {dim: dimension.New(dimension.Exponents{LuminousIntensity: 1}), quantity: "luminous intensity"}, // candela
 	"github.com/timzifer/metrology/units/temperature.Celsius":                     {dim: dimension.New(dimension.Exponents{Temperature: 1}), kind: metrology.Absolute},             // celsius

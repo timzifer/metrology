@@ -27,6 +27,12 @@ would put a computer algebra system inside a data file whose whole purpose (D4)
 is that a human can check it against a standard character by character.
 `factor: {num: "1", den: "180", pi: 1}` is still that.
 
+**Later — D22.** The claim that no unit needs a root held for the catalogue and
+not for electronics data sheets: a noise density is read per √Hz. D22 adds the
+root without adding a constant: a root of a factor is taken only where it is a
+fraction again, and a π exponent halves only when it is even. The factor stays
+a fraction and one exponent of π.
+
 **What it unblocks.** With sources, in one generator run:
 
 | Unit | Factor | p |

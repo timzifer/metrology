@@ -369,6 +369,57 @@ quantities:
         factor: {num: "37000000000"}
         source: NIST SP 811 (2008), Appendix B.8
 
+  - package: information
+    doc: |
+      Information: the storage capacity of IEC 80000-13, counted in bits.
+
+      The bit is a number, so it is dimensionless — the dimension of a ratio
+      and of the radian. The tag is what keeps it apart (D6): 8 bit is not
+      8 rad, and not the ratio 8 either. It is here so that a data rate is
+      written of units the parser knows — bit/s is the bit divided by the
+      second — and so that a capacity such as 256 kbit reads. The byte is not
+      catalogued: its symbol B is the bel's, and the bel is a logarithmic
+      unit the factor model of D4 does not describe.
+    dimension: {}
+    quantity: information
+    units:
+      - id: bit
+        go: Bit
+        canonical: true
+        doc: one binary digit
+        symbol: {form: si, text: bit}
+        source: IEC 80000-13:2008, storage capacity, unit bit
+
+  - package: datarate
+    doc: |
+      Data rate: bits transferred per second, the transfer rate of
+      IEC 80000-13.
+
+      The bit is a number and not a dimension, so a bit per second is T⁻¹ —
+      the dimension of the hertz and the becquerel. The tag is what keeps
+      them apart (D6): one megabit per second is not one megahertz, and a
+      conversion between the two is an error rather than an identity.
+
+      There are two spellings of one scale. bit/s is the symbol IEC 80000-13
+      writes and takes the SI prefixes on the bit — kbit/s, Mbit/s, Gbit/s;
+      bps is the abbreviation data sheets use and takes them too — kbps,
+      Mbps, Gbps. Each prints as it was read. The binary prefixes of IEC
+      80000-13 (Kibit/s) are not catalogued.
+    dimension: {time: -1}
+    quantity: data rate
+    units:
+      - id: bit_per_second
+        go: BitPerSecond
+        canonical: true
+        doc: one bit transferred in one second
+        symbol: {form: quotient, of: [{form: si, text: bit}, {form: si, text: s}]}
+        source: IEC 80000-13:2008, transfer rate, unit bit/s
+      - id: bps
+        go: BPS
+        doc: the bit per second, in the abbreviation data sheets write
+        symbol: {form: si, text: bps}
+        source: IEC 80000-13:2008, transfer rate; bps is the abbreviation in common use for bit/s
+
   - package: force
     doc: Force, mass times acceleration.
     dimension: {length: 1, mass: 1, time: -2}

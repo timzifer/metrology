@@ -94,6 +94,44 @@ func ExampleParser_Prefer() {
 	// -268.15 °C <nil>
 }
 
+func ExampleParser_ASCIIMicro() {
+	// The Greek mu and the ohm sign of a PDF data sheet are read by every
+	// parser: Unicode declares them the characters the catalogue writes.
+	r, err := parse.Measurement("4.7 k\u2126")
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(r)
+
+	// The ASCII u of a plain-text source is not an SI symbol, and is read as
+	// micro only by a parser that asks for it. Either way the library writes µ.
+	i, err := parse.Default().ASCIIMicro().Measurement("20 uA")
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(i)
+	// Output:
+	// 4.7 kΩ
+	// 20 µA
+}
+
+func ExampleParser_Roots() {
+	// A noise density, read by a parser that asks for roots. The default
+	// parser refuses "√", because a root has a half in its dimension (D22).
+	p := parse.Default().Roots()
+	for _, text := range []string{"4.2 nV/√Hz", "4.2 nV/Hz^0.5", "4.2 nV/rtHz"} {
+		m, err := p.Measurement(text)
+		fmt.Println(m, err)
+	}
+	_, err := parse.Measurement("4.2 nV/√Hz")
+	fmt.Println(err != nil)
+	// Output:
+	// 4.2 nV/√Hz <nil>
+	// 4.2 nV/√Hz <nil>
+	// 4.2 nV/√Hz <nil>
+	// true
+}
+
 func ExampleNew() {
 	// A program with units of its own parses them with the same code as the
 	// shipped catalogue: a parser is a value holding what it knows (D7).

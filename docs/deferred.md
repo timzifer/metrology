@@ -2,11 +2,11 @@
 
 | Topic | Rationale |
 |---|---|
-| Fractional exponents | Occur in correlations (e.g. `m·s⁻⁰·⁵`) but require rationals instead of `int8` in the dimension word. The eight reserved bits from D5 keep that door open. |
+| ~~Fractional exponents~~ | **Built as D22, for halves**, and additively inside `v1`: seven of the eight reserved bits of D5 hold a half per axis, `Unit.Sqrt` takes a root that is exact or an error (√MHz is a thousand √Hz, √kHz is an `IrrationalError`), and `Parser.Roots` reads `nV/√Hz`, `Hz^0.5` and `nV/rtHz` — on request only, because the integer accessors of `Dimension` can show a half only as its floor. What stays deferred is every other fraction: thirds and quarters occur in no unit in use, and bit 63 is still free. |
 | ~~Units defined through π~~ | **Built as D20.** The factor carries one π exponent beside the fraction, and the degree, the arcminute, the arcsecond, the gon, the oersted and the parsec are catalogue entries that are still exact and still checkable against their source. What stays deferred is everything a *general* symbolic factor would be: a table of constants, an expression tree, anything that is not one integer exponent of one transcendental. |
 | Quantities sharing a dimension *and* a symbol | Thermal diffusivity and a diffusion coefficient print as `m²/s`, like kinematic viscosity. The quantity tag of D6 separates them in code, but the text form of D12 has to read back to one unit. Needs a text form that carries the quantity. |
 | ~~Measurement uncertainty — propagation~~ | **Built as D21**, and as a layer on top of the core exactly as this entry always said it would be: `metrology/gum`, first-order propagation over a term list that remembers which independent input each contribution came from, so correlated inputs and `x − x` both come out right. The *interval* half is D15. What remains deferred is Monte Carlo evaluation (JCGM 101), second-order terms, distributions as objects, and the t-table that turns effective degrees of freedom into a coverage factor — see D21 for why each. |
-| Non-linear scales | dB, pH, degrees Baumé. They do not fit the factor/offset model of D4 and need their own abstraction. |
+| Non-linear scales | dB, dBm, dBc, dBc/Hz, pH, degrees Baumé. They do not fit the factor/offset model of D4 and need their own abstraction; until then a caller keeps them as text. So too for counts that are not quantities at all — `LSB`, `UI` — which no conversion applies to. |
 | Localised output | Decimal comma, unit names per language. Maintainable only once the catalogue is settled. |
 | Vector and tensor quantities | A different subject. A library for scalar quantities stays one. |
 

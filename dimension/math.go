@@ -10,18 +10,38 @@ package dimension
 // the same axis; no physical quantity comes near, and the alternative — an
 // error return on every product — would push a case that cannot occur into
 // every caller of D6 arithmetic.
+//
+// Halves add like everything else (D22): counted in halves the sum is an
+// integer sum, and √Hz·√Hz is T⁻¹ with no half left over.
 func Product(ds ...Dimension) Dimension {
-	var e Exponents
+	integral := true
 	for _, d := range ds {
-		e.Time += d.Time()
-		e.Length += d.Length()
-		e.Mass += d.Mass()
-		e.ElectricCurrent += d.ElectricCurrent()
-		e.Temperature += d.Temperature()
-		e.AmountOfSubstance += d.AmountOfSubstance()
-		e.LuminousIntensity += d.LuminousIntensity()
+		integral = integral && d.IsIntegral()
 	}
-	return New(e)
+	if integral {
+		// Every dimension the catalogue holds takes this path, and it is the
+		// arithmetic of D5 unchanged: the halves cost nothing where there are
+		// none.
+		var e Exponents
+		for _, d := range ds {
+			e.Time += d.Time()
+			e.Length += d.Length()
+			e.Mass += d.Mass()
+			e.ElectricCurrent += d.ElectricCurrent()
+			e.Temperature += d.Temperature()
+			e.AmountOfSubstance += d.AmountOfSubstance()
+			e.LuminousIntensity += d.LuminousIntensity()
+		}
+		return New(e)
+	}
+	var sum doubled
+	for _, d := range ds {
+		h := d.double()
+		for axis := range sum {
+			sum[axis] += h[axis]
+		}
+	}
+	return sum.pack()
 }
 
 // Quotient divides numerator by denominator.
@@ -35,16 +55,24 @@ func Quotient(numerator, denominator Dimension) Dimension {
 // negates to itself, by the same int8 wrap Product documents.
 func (d Dimension) Reciprocal() Dimension { return d.Pow(-1) }
 
-// Pow raises d to the n-th power by scaling every exponent.
+// Pow raises d to the n-th power by scaling every exponent. A half exponent
+// scales in halves (D22): (T⁻¹ᐟ²)² is T⁻¹.
 func (d Dimension) Pow(n Exponent) Dimension {
-	e := d.Exponents()
-	return New(Exponents{
-		Time:              e.Time * n,
-		Length:            e.Length * n,
-		Mass:              e.Mass * n,
-		ElectricCurrent:   e.ElectricCurrent * n,
-		Temperature:       e.Temperature * n,
-		AmountOfSubstance: e.AmountOfSubstance * n,
-		LuminousIntensity: e.LuminousIntensity * n,
-	})
+	if d.IsIntegral() {
+		e := d.Exponents()
+		return New(Exponents{
+			Time:              e.Time * n,
+			Length:            e.Length * n,
+			Mass:              e.Mass * n,
+			ElectricCurrent:   e.ElectricCurrent * n,
+			Temperature:       e.Temperature * n,
+			AmountOfSubstance: e.AmountOfSubstance * n,
+			LuminousIntensity: e.LuminousIntensity * n,
+		})
+	}
+	h := d.double()
+	for axis := range h {
+		h[axis] *= int(n)
+	}
+	return h.pack()
 }

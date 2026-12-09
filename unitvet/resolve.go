@@ -206,6 +206,9 @@ func (c *checker) coreResult(owner owned, name string, call *ssa.CallCommon) (sc
 		// operand, the same refusal of an absolute scale, the same dimension.
 		return c.powered(call)
 
+	case "Sqrt":
+		return c.rooted(call)
+
 	case "Add", "Sub":
 		return c.combined(name, call)
 
@@ -265,6 +268,24 @@ func (c *checker) powered(call *ssa.CallCommon) (scale, bool) {
 		return scale{}, false
 	}
 	dim := base.dim.Pow(dimension.Exponent(n))
+	return scale{dim: dim, dropped: dropTag(dim, base, scale{})}, true
+}
+
+// rooted reports the scale of a square root (D22): the dimension's root, which
+// carries a half. The factor is not in the table, so a root the run time
+// refuses as irrational — √kHz — resolves here as the dimension it would have
+// had; the diagnostic for that is the run time's, and the dimension is right
+// either way. A root that has no dimension, the root of a half, is silence:
+// checkRoot reports it.
+func (c *checker) rooted(call *ssa.CallCommon) (scale, bool) {
+	base, known := c.resolve(call.Args[len(call.Args)-1])
+	if !known || base.kind == metrology.Absolute {
+		return scale{}, false
+	}
+	dim, ok := base.dim.Sqrt()
+	if !ok {
+		return scale{}, false
+	}
 	return scale{dim: dim, dropped: dropTag(dim, base, scale{})}, true
 }
 

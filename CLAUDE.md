@@ -2,7 +2,7 @@
 
 Read `docs/README.md` before making design choices. The pages under `docs/`
 hold the architecture and, more importantly, the reasoning — decisions are
-numbered D1 … D21, one page each under `docs/decisions/`, and referenced from
+numbered D1 … D22, one page each under `docs/decisions/`, and referenced from
 code comments. If a change contradicts a decision, the decision gets updated
 first, in the same pull request, with the reason. Silent divergence between
 `docs/` and the code is the failure mode to avoid.
@@ -14,7 +14,7 @@ dimensional analysis, one package per quantity. Module path
 `github.com/timzifer/metrology`, minimum Go 1.27.
 
 **The library is complete for its stated scope.** The core computes, the
-catalogue holds 90 units across 44 quantity packages, plus 14 customary units in
+catalogue holds 93 units across 46 quantity packages, plus 14 customary units in
 `units/customary` (D19) — all seven SI base units,
 all twenty-two named derived units, the CGS and legacy units, and the non-SI
 units of NIST SP 811 that process engineering uses — the text form of D12 reads
@@ -151,7 +151,7 @@ and hopes.
 generated it (D16).** `Quantity` stays a `string` so a caller can have tags of
 its own, but this module's tags are declared as constants in the packages that
 own them. Do not reintroduce string literals for them, and do not move the
-constants into `catalog` — that would pull all forty-four quantity packages in
+constants into `catalog` — that would pull all forty-six quantity packages in
 behind a tag comparison.
 
 **An interval bound rounds outward, always (D15).** `Lo` is computed with
@@ -186,6 +186,12 @@ live in `internal/pi`, they are checked against Machin's formula by the test nex
 to them, and they run out: a crossing conversion above `pi.MaxPrecision − 10`
 digits returns a `PrecisionError` rather than fewer correct digits than it
 promises. Never add a unit with a pre-multiplied π — see D4 and D20.
+
+**A root is exact or an error (D22).** `Unit.Sqrt` takes the root of the
+factor in integers and returns an `IrrationalError` where no fraction holds it —
+√kHz is √1000 — and never a rounded factor, which is what D4 refuses. Do not
+"help" it with `apd`'s square root or with a rounded fallback. Only halves are
+representable; a quarter is a `RangeError`.
 
 ## Commands
 
@@ -252,8 +258,15 @@ error branch that cannot fire usually means the error cannot occur.
 
 ## Things that will look like bugs but are not
 
-- `Dimension` reserves 8 unused bits (D5). They are held for fractional
-  exponents, which are deferred, not forgotten.
+- `Dimension.Time` and its siblings return the *floor* of a half exponent
+  (D22): T⁻⁵ᐟ² reads as −3 there and as 1 in `Halves`. That is not a bug but
+  the price of staying additive inside `v1` — an `Exponent` is an integer. Code
+  that takes a dimension apart asks `IsIntegral` first. Bit 63 of the word is
+  still reserved.
+- The default parser rejects `√Hz` and `Hz^0.5`. That is on purpose (D22): a
+  program written before halves existed would read their floors as exponents,
+  so roots are read only by `parse.Default().Roots()`. Do not make it the
+  default.
 - The default precision is deliberately modest, 20 significant digits. See D9 in
   `docs/decisions/` — the benchmark data is there; going higher costs measurably and
   buys nothing for physical measurements. decimal128 is one `NewEngine(34)` away.

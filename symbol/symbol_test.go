@@ -1,6 +1,7 @@
 package symbol_test
 
 import (
+	"github.com/cockroachdb/apd/v3"
 	"testing"
 
 	"github.com/timzifer/metrology/symbol"
@@ -129,5 +130,49 @@ func TestProductCopiesItsArgument(t *testing.T) {
 	parts[1] = symbol.SI("s")
 	if got := s.String(); got != "N·m" {
 		t.Errorf("mutating the argument slice changed the symbol to %q", got)
+	}
+}
+
+// D22: a root renders with its radicand bracketed where the radicand joins
+// units or carries an exponent, takes no prefix inside or out, and brackets
+// itself before it is raised.
+func TestSqrt(t *testing.T) {
+	hz := symbol.SI("Hz")
+	for _, tc := range []struct {
+		s    symbol.Symbol
+		want string
+	}{
+		{symbol.Sqrt(hz), "√Hz"},
+		{symbol.Sqrt(symbol.Quotient(symbol.SI("m"), symbol.SI("s"))), "√(m/s)"},
+		{symbol.Sqrt(symbol.SIPow("m", 3)), "√(m³)"},
+		{symbol.Quotient(symbol.SI("V"), symbol.Sqrt(hz)), "V/√Hz"},
+		// A root brackets its own radicand and is one unit wherever it stands.
+		{symbol.Quotient(symbol.SI("V"), symbol.Sqrt(symbol.Quotient(symbol.SI("m"), symbol.SI("s")))), "V/√(m/s)"},
+		{symbol.Product(symbol.SI("N"), symbol.Sqrt(symbol.Quotient(symbol.SI("m"), symbol.SI("s")))), "N·√(m/s)"},
+		// Not gathered: a root carries its power in its text.
+		{symbol.Product(symbol.Sqrt(hz), symbol.Sqrt(hz)), "√Hz·√Hz"},
+		{symbol.Sqrt(hz).Pow(2), "(√Hz)²"},
+	} {
+		if got := tc.s.String(); got != tc.want {
+			t.Errorf("String() = %q, want %q", got, tc.want)
+		}
+	}
+
+	root := symbol.Sqrt(hz)
+	if got := root.Spellings(); len(got) != 1 || got[0] != (symbol.Spelling{Text: "√Hz"}) {
+		t.Errorf("Spellings() = %v, want √Hz alone", got)
+	}
+	// The prefix of a density goes on the numerator, never into the root.
+	density := symbol.Quotient(symbol.SI("V"), root)
+	v, text := density.Scale(apd.New(42, -10))
+	if got := v.String() + " " + text; got != "4.2 nV/√Hz" {
+		t.Errorf("Scale = %q, want \"4.2 nV/√Hz\"", got)
+	}
+	v, text = root.Scale(apd.New(5000, 0))
+	if got := v.String() + " " + text; got != "5000 √Hz" {
+		t.Errorf("Scale = %q, want \"5000 √Hz\"", got)
+	}
+	if !root.Equal(symbol.Sqrt(symbol.SI("Hz"))) || root.Equal(hz) || root.Equal(symbol.Sqrt(symbol.SI("s"))) {
+		t.Error("Equal does not tell roots apart by their radicand")
 	}
 }

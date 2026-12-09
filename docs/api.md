@@ -52,6 +52,11 @@ p, _ := q.To(u)                                // 50 Pa, named in a checked step
 
 perSecond, err := volume.CubicMetre.Per(duration.Second)  // Times, Per, Pow
 
+rootHertz, err := frequency.Hertz.Sqrt()       // √Hz, exact or an error (D22)
+density, err := voltage.Volt.Per(rootHertz)    // V/√Hz, L²M¹T⁻⁵ᐟ²I⁻¹
+n, err := parse.Default().Roots().
+        Measurement("4.2 nV/√Hz")              // roots are read on request only
+
 // --- Precision --------------------------------------------------
 
 e := metrology.NewEngine(34)                   // decimal128; zero Engine is

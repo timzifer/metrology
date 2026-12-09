@@ -12,6 +12,7 @@ Everything the decisions describe is implemented and enforced:
 | Coverage gate | 100 % of hand-written statements, enforced in CI, `COVERAGE_EXCEPTIONS.md` empty |
 | Symbolic factors (D20) | complete; the constant is checked against Machin's formula, every crossing conversion in the catalogue is checked against the same conversion at sixty digits, the four sign combinations of a directed bound are asserted case by case, and the property test of D15 runs over the π units as it does over the rest |
 | GUM propagation, `metrology/gum` (D21) | complete; `x − x` and `x / x` are asserted to have no uncertainty at all, the product rule and the four correlation coefficients are checked against numbers computed by hand, a worked budget is a runnable example, the aliasing guard of D3 covers a value at 200 digits, and the `unitvet` corpus asserts the reported and the silent cases over values as it does over ranges; its exported surface is inside `v1.0.0` |
+| Half exponents and exact roots (D22) | complete, and additive inside `v1.0.0`; the group laws and `(√d)² = d` are property-tested over random half dimensions, every integral dimension is asserted to keep its word, the factor root is tested for squares, square fractions, odd decimal exponents and fractions not in lowest terms, and refused for √1000, 3.6 and an odd π exponent; the fuzzer reads every input through the default parser and a `Roots` parser alike, and the `unitvet` corpus asserts the reported and the silent cases of `Sqrt` |
 | The `int64` fast path (D17) | **decided, not built.** It is additive and invisible in the API, so it does not gate `v1.0.0`; what D17 fixes is that there is no type parameter and no facade to build it behind |
 | `uncertainty` (D15) | complete; a conversion is asserted over the whole catalogue never to narrow a range and never to pull two overlapping ranges apart, the four-corner table of `Mul` and the even-power case of `Pow` are tested case by case, the aliasing guard of D3 covers both bounds at 200 digits, `FuzzRange` holds the text form to a fixed point, and the `unitvet` corpus asserts the reported and the silent cases over ranges as it does over measurements; its exported surface is inside `v1.0.0` |
 
@@ -71,7 +72,7 @@ where the question was:
   becquerel, the run time refuses the conflict in every additive operation and
   every conversion, and `unitvet` follows the tag through the products that drop
   it. The type stays a `string`, because the catalogue is data (D8) and the set
-  of quantities is open — ten of the ninety units carry a tag.
+  of quantities is open — nineteen of the ninety-three units carry a tag.
   **Whose namespace?** This catalogue's (D16). Every tagged package declares its
   own constant — `frequency.Quantity` — and the unit definitions are generated
   from it. Not the *type's*: a caller's catalogue declares its own tags, two

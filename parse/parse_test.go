@@ -2,6 +2,7 @@ package parse_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/timzifer/metrology/dimension"
 	"github.com/timzifer/metrology/parse"
 	"github.com/timzifer/metrology/symbol"
+	"github.com/timzifer/metrology/units/datarate"
 	"github.com/timzifer/metrology/units/duration"
 	"github.com/timzifer/metrology/units/energy"
 	"github.com/timzifer/metrology/units/frequency"
@@ -484,7 +486,12 @@ func TestPreferFallsBackToTheOtherReading(t *testing.T) {
 // one bracket more is sixty million, all written in fourteen characters. Found
 // by the fuzzer, which stopped making progress on exactly this.
 func TestNestedPowersAreBounded(t *testing.T) {
-	for _, text := range []string{"1 (Qm^127)^127", "1 ((m^9)^9)^9", "1 (m²)^127"} {
+	for _, text := range []string{
+		"1 (Qm^127)^127", "1 ((m^9)^9)^9", "1 (m²)^127",
+		// A single power beyond the bound is refused as it is read, before
+		// it is counted in halves (D22).
+		"1 m¹²⁸", "1 m^-128",
+	} {
 		start := time.Now()
 		_, err := parse.Measurement(text)
 		if !errors.Is(err, metrology.ErrRange) {
@@ -614,5 +621,268 @@ func TestExpressionDoesNotAdoptAUnitWithAnotherPiExponent(t *testing.T) {
 	}
 	if pi := named.Factor().Pi; pi != 1 {
 		t.Errorf("the named unit came back with π^%d, want π^1", pi)
+	}
+}
+
+// Four code points are another character by Unicode's own word, and a data
+// sheet run through PDF text extraction writes them: the Greek mu for the micro
+// sign, and the ohm, kelvin and ångström signs for the letters. They read as the
+// unit the catalogue spells, and what comes back prints the catalogue's
+// spelling, so the text the library writes is unchanged (issue #21).
+func TestFoldedCodePoints(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"5 μA", "5 µA"},     // GREEK SMALL LETTER MU
+		{"5 µA", "5 µA"},     // MICRO SIGN, as before
+		{"2 μs", "2 µs"},     // a prefix on a static-free SI symbol
+		{"3 μm/s", "3 µm/s"}, // inside a catalogue quotient
+		{"4.7 kΩ", "4.7 kΩ"}, // OHM SIGN, prefixed
+		{"10 Ω", "10 Ω"},     // OHM SIGN, alone
+		{"1 μV/Ω", "1 µV/Ω"}, // both, in an expression
+		{"300 K", "300 K"},   // KELVIN SIGN
+		{"1.5 Å", "1.5 Å"},   // ANGSTROM SIGN
+		{"2 μL", "2 µL"},     // the litre's own prefix table
+	} {
+		m, err := parse.Measurement(tc.in)
+		if err != nil {
+			t.Errorf("%q: %v", tc.in, err)
+			continue
+		}
+		if got := m.String(); got != tc.want {
+			t.Errorf("%q = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	// The folded spelling is the same unit, not merely the same scale.
+	greek, err := parse.Unit("kΩ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalogue, err := parse.Unit("kΩ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !greek.Equal(catalogue) {
+		t.Errorf("k\\u2126 = %v, want %v", greek, catalogue)
+	}
+}
+
+// The ASCII "u" is not an SI symbol: it reads as micro only on a parser that
+// asks for it, and only where the µ spelling is one the parser knows.
+func TestASCIIMicro(t *testing.T) {
+	if _, err := parse.Measurement("5 uA"); !errors.Is(err, parse.ErrUnknownUnit) {
+		t.Errorf("default parser read \"5 uA\": err = %v, want ErrUnknownUnit", err)
+	}
+	p := parse.Default().ASCIIMicro()
+	for _, tc := range []struct{ in, want string }{
+		{"5 uA", "5 µA"},
+		{"2 us", "2 µs"},
+		{"3 um/s", "3 µm/s"},
+		{"1 uV/Hz", "1 µV/Hz"},
+		{"7 mA", "7 mA"}, // nothing else changes
+	} {
+		m, err := p.Measurement(tc.in)
+		if err != nil {
+			t.Errorf("%q: %v", tc.in, err)
+			continue
+		}
+		if got := m.String(); got != tc.want {
+			t.Errorf("%q = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	// A "u" that is not followed by a spelling the parser knows stays unknown.
+	for _, in := range []string{"1 u", "1 ubar", "1 uX"} {
+		if _, err := p.Measurement(in); !errors.Is(err, parse.ErrUnknownUnit) {
+			t.Errorf("%q: err = %v, want ErrUnknownUnit", in, err)
+		}
+	}
+	// A unit spelled with a leading u keeps its spelling.
+	unit := metrology.MustUnit(metrology.UnitDef{
+		Dimension: dimension.One, Symbol: symbol.Static("us"),
+	})
+	mine := parse.New(append([]metrology.Unit{unit}, duration.Second)).ASCIIMicro()
+	got, err := mine.Unit("us")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Equal(unit) {
+		t.Errorf("us = %v, want the caller's own unit", got)
+	}
+	if got, err := mine.Unit("ums"); err == nil {
+		t.Errorf("ums = %v, want an error: \"µms\" is not a spelling", got)
+	}
+}
+
+// A data rate reads in both spellings a data sheet uses, prefixed on the bit
+// and on the abbreviation, and prints as it was read (issue #22).
+func TestDataRate(t *testing.T) {
+	for _, tc := range []struct{ in, want, inBase string }{
+		{"9600 bit/s", "9600 bit/s", "9600 bit/s"},
+		{"100 kbit/s", "100 kbit/s", "100000 bit/s"},
+		{"1.5 Mbit/s", "1.5 Mbit/s", "1500000 bit/s"},
+		{"10 Gbit/s", "10 Gbit/s", "10000000000 bit/s"},
+		{"115200 bps", "115200 bps", "115200 bit/s"},
+		{"56 kbps", "56 kbps", "56000 bit/s"},
+		{"100 Mbps", "100 Mbps", "100000000 bit/s"},
+		{"2.5 Gbps", "2.5 Gbps", "2500000000 bit/s"},
+	} {
+		m, err := parse.Measurement(tc.in)
+		if err != nil {
+			t.Errorf("%q: %v", tc.in, err)
+			continue
+		}
+		if got := m.String(); got != tc.want {
+			t.Errorf("%q = %q, want %q", tc.in, got, tc.want)
+		}
+		if m.Quantity() != datarate.Quantity {
+			t.Errorf("%q carries the tag %q, want %q", tc.in, m.Quantity(), datarate.Quantity)
+		}
+		base, err := m.To(datarate.BitPerSecond)
+		if err != nil {
+			t.Errorf("%q: %v", tc.in, err)
+			continue
+		}
+		if got := base.String(); got != tc.inBase {
+			t.Errorf("%q = %q, want %q", tc.in, got, tc.inBase)
+		}
+	}
+	// One megabit per second is not one megahertz.
+	m, err := parse.Measurement("1 Mbit/s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	//unitvet:ignore the assertion is that this conversion fails
+	if _, err := m.To(frequency.Hertz); !errors.Is(err, metrology.ErrQuantity) {
+		t.Errorf("1 Mbit/s converted to hertz: %v", err)
+	}
+}
+
+// The noise density of an amplifier data sheet, read by a parser that asks for
+// roots, in every spelling the data sheets use (D22, issue #22).
+func TestRoots(t *testing.T) {
+	p := parse.Default().Roots()
+	for _, tc := range []struct{ in, want, dim string }{
+		{"4.2 nV/√Hz", "4.2 nV/√Hz", "L²M¹T⁻⁵ᐟ²I⁻¹"},
+		{"10 pA/√Hz", "10 pA/√Hz", "T¹ᐟ²I¹"},
+		{"0.5 fA/√Hz", "0.5 fA/√Hz", "T¹ᐟ²I¹"},
+		{"4.2 nV/Hz^0.5", "4.2 nV/√Hz", "L²M¹T⁻⁵ᐟ²I⁻¹"},
+		{"4.2 nV/Hz^(1/2)", "4.2 nV/√Hz", "L²M¹T⁻⁵ᐟ²I⁻¹"},
+		{"4.2 nV/rtHz", "4.2 nV/√Hz", "L²M¹T⁻⁵ᐟ²I⁻¹"},
+		{"4.2 nV·Hz^-0.5", "4.2 nV·√(Hz⁻¹)", "L²M¹T⁻⁵ᐟ²I⁻¹"},
+		{"4.2 nV·Hz^(-1/2)", "4.2 nV·√(Hz⁻¹)", "L²M¹T⁻⁵ᐟ²I⁻¹"},
+		{"1 √MHz", "1 √MHz", "T⁻¹ᐟ²"},
+		{"1 m^1.5", "1 √(m³)", "L³ᐟ²"},
+		{"1 √(m/s)", "1 √(m/s)", "L¹ᐟ²T⁻¹ᐟ²"},
+		{"1 V/√(m/s)", "1 V/√(m/s)", "L³ᐟ²M¹T⁻⁵ᐟ²I⁻¹"},
+		{"2 (√Hz)²", "2 (√Hz)²", "T⁻¹"},
+		{"2 Hz^(2/1)", "2 Hz²", "T⁻²"},
+	} {
+		m, err := p.Measurement(tc.in)
+		if err != nil {
+			t.Errorf("%q: %v", tc.in, err)
+			continue
+		}
+		if got := m.String(); got != tc.want {
+			t.Errorf("%q = %q, want %q", tc.in, got, tc.want)
+		}
+		if got := m.Unit().Dimension().String(); got != tc.dim {
+			t.Errorf("%q has the dimension %s, want %s", tc.in, got, tc.dim)
+		}
+		// What the library writes, the parser that read it reads back as the
+		// same unit (D12).
+		back, err := p.Measurement(m.String())
+		if err != nil {
+			t.Errorf("%q: %v", m.String(), err)
+			continue
+		}
+		if !back.Unit().Equal(m.Unit()) {
+			t.Errorf("%q reads back as %v", m.String(), back.Unit())
+		}
+	}
+
+	// Every spelling is one unit, so the densities convert exactly into one
+	// another: a microvolt per root megahertz is a nanovolt per root hertz.
+	nano, err := p.Measurement("1 µV/√MHz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	perRootHertz, err := p.Unit("nV/√Hz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := nano.To(perRootHertz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.String() != "1 nV/√Hz" {
+		t.Errorf("1 µV/√MHz = %s, want 1 nV/√Hz", got)
+	}
+}
+
+// A root is exact or an error, and never a guess.
+func TestRootErrors(t *testing.T) {
+	p := parse.Default().Roots()
+	for _, tc := range []struct {
+		in   string
+		want error
+	}{
+		// √1000 is not a fraction (D4).
+		{"1 nV/√kHz", metrology.ErrIrrational},
+		{"1 kHz^0.5", metrology.ErrIrrational},
+		{"1 nV/rtkHz", metrology.ErrIrrational},
+		// A point on a scale has no root (D6).
+		{"1 √°C", metrology.ErrKind},
+		// A quarter is not a dimension.
+		{"1 √(√Hz)", metrology.ErrRange},
+		{"1 (√Hz)^0.5", metrology.ErrRange},
+		// Ambiguous, and so refused.
+		{"1 √Hz²", metrology.ErrSyntax},
+		{"1 √Hz^2", metrology.ErrSyntax},
+		// Only halves.
+		{"1 Hz^(1/3)", metrology.ErrSyntax},
+		{"1 Hz^(1", metrology.ErrSyntax},
+		{"1 Hz^(x/2)", metrology.ErrSyntax},
+		{"1 Hz^999999999999999999999", metrology.ErrSyntax},
+		{"1 Hz^4611686018427387904", metrology.ErrRange},
+		{"1 Hz^(4611686018427387904/2)", metrology.ErrRange},
+		{"1 √", metrology.ErrSyntax},
+		// "rt" is a root only in front of a spelling the parser knows.
+		{"1 rtfoo", parse.ErrUnknownUnit},
+	} {
+		if _, err := p.Measurement(tc.in); !errors.Is(err, tc.want) {
+			t.Errorf("%q: error = %v, want %v", tc.in, err, tc.want)
+		}
+	}
+}
+
+// Roots are opt-in: the default parser reads none of them, and says which
+// option would.
+func TestRootsAreOptIn(t *testing.T) {
+	for _, in := range []string{"4.2 nV/√Hz", "4.2 nV/Hz^0.5", "4.2 nV/Hz^(1/2)", "1 √MHz"} {
+		_, err := parse.Measurement(in)
+		if !errors.Is(err, metrology.ErrSyntax) {
+			t.Errorf("%q: error = %v, want ErrSyntax", in, err)
+			continue
+		}
+		if !strings.Contains(err.Error(), "Parser.Roots") {
+			t.Errorf("%q: the error does not name the option: %v", in, err)
+		}
+	}
+	if _, err := parse.Measurement("4.2 nV/rtHz"); !errors.Is(err, parse.ErrUnknownUnit) {
+		t.Errorf("\"4.2 nV/rtHz\": error = %v, want ErrUnknownUnit", err)
+	}
+	// A whole power in the bracketed spelling is not a root and needs no option.
+	if m, err := parse.Measurement("2 m^(2)"); err != nil || m.String() != "2 m²" {
+		t.Errorf("\"2 m^(2)\" = %v, %v", m, err)
+	}
+	// A caller's unit spelled with a leading "rt" keeps its spelling.
+	unit := metrology.MustUnit(metrology.UnitDef{
+		Dimension: dimension.One, Symbol: symbol.Static("rts"),
+	})
+	mine := parse.New([]metrology.Unit{unit, duration.Second}).Roots()
+	got, err := mine.Unit("rts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Equal(unit) {
+		t.Errorf("rts = %v, want the caller's own unit", got)
 	}
 }

@@ -36,6 +36,8 @@ func (s Symbol) Scale(v *apd.Decimal) (*apd.Decimal, string) {
 		return s.prefixed(v, siPrefixes, 3)
 	case formLitre:
 		return s.prefixed(v, litrePrefixes, 0)
+	case formRoot:
+		return copyOf(v), s.String()
 	default: // formStatic
 		return copyOf(v), s.text
 	}

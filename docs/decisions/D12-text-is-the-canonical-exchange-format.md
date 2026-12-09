@@ -73,6 +73,28 @@ guess, and would guess wrong on exactly these. Where a spelling collides, the
 catalogue entry wins: `km` is the kilometre with the source citation, not the
 prefixed metre — the same scale either way.
 
+**One character is one character, whichever code point carries it.** A
+spelling is enumerated, but the *code points* a reader receives are not always
+the ones the catalogue writes: PDF text extraction hands over the Greek mu
+(U+03BC) where the catalogue writes the micro sign (U+00B5), and the ohm sign
+(U+2126) where it writes the Greek omega. The parser folds exactly four code
+points before it looks a spelling up — those two, and the kelvin and ångström
+signs — because for each of them the Unicode standard itself states that the
+two code points are one character: three are canonical equivalences NFC
+replaces, and the fourth is the compatibility mapping of NFKC. That is a fact
+about the text, not a guess about the unit, so it does not touch the rule above.
+Full NFKC is *not* applied: it would also turn `m²` into `m2` and `mmH₂O` into
+`mmH2O`, which are not the same characters for a unit symbol. What comes back
+prints the catalogue's spelling, so the folding widens what is read and changes
+nothing that is written, and the round trip still holds for every text the
+library produces.
+
+The ASCII `u` for micro is the opposite case — not the same character, just a
+substitute for one a keyboard lacks — and so it is not read by default.
+`Parser.ASCIIMicro` returns a parser that reads it, and only where the spelling
+with `µ` in its place is one the parser indexes and the spelling as given is
+not: a caller's unit spelled with a leading `u` keeps its spelling.
+
 **Rendering has to be unambiguous before parsing can be exact.** A solidus and a
 middle dot bind equally and from the left, so `m/(s/A)` and `b/(km/h)` need their
 brackets — without them they read as `(m/s)/A` and `(b/km)/h`, which are

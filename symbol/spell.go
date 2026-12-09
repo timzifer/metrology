@@ -1,6 +1,10 @@
 package symbol
 
-import "github.com/timzifer/metrology/internal/superscript"
+import (
+	"strings"
+
+	"github.com/timzifer/metrology/internal/superscript"
+)
 
 // Spelling is one accepted way of writing a symbol: the text, and the power of
 // ten by which that text multiplies the unit the symbol belongs to.
@@ -56,6 +60,9 @@ func (s Symbol) Spellings() []Spelling {
 		return suffixed(s.parts[0].Spellings(), tail)
 	case formQuotient:
 		return suffixed(s.parts[0].Spellings(), "/"+s.denominatorString())
+	case formRoot:
+		// D22: a root takes no prefix, inside or out.
+		return []Spelling{{Text: s.String()}}
 	default: // formStatic
 		return []Spelling{{Text: s.text}}
 	}
@@ -120,7 +127,9 @@ func (s Symbol) Pow(n int) Symbol {
 // operator or an exponent of its own would otherwise bind the new exponent to
 // its last part — m³/h squared is (m³/h)², never m³/h².
 func needsBrackets(text string) bool {
-	if composite(text) {
+	if composite(text) || strings.ContainsRune(text, '√') {
+		// A root has to be bracketed before it is raised: √Hz² would be read
+		// as the root of a square.
 		return true
 	}
 	for _, r := range text {

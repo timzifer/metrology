@@ -12,7 +12,8 @@ usable as a map key, allocation-free. `Kind` is its own field, outside that word
 | 32–39 | temperature | Θ |
 | 40–47 | amount of substance | N |
 | 48–55 | luminous intensity | J |
-| 56–63 | reserved | — |
+| 56–62 | a half on each axis, in the order above (D22) | ½ |
+| 63 | reserved | — |
 
 **Why they are separate.** Sharing one word produces two bugs at once: a
 `WithoutKind` that clears four of eight kind bits through an operator precedence
@@ -31,5 +32,11 @@ it takes 128 multiplications of the same axis. An error return on `Product` woul
 push a case that cannot occur into every caller of the D6 arithmetic, and D14
 would then demand a test for a branch that is unreachable by construction.
 
-The eight reserved bits are held for fractional exponents, which are deferred,
-not forgotten ([section 8](../deferred.md)).
+The eight reserved bits were held for fractional exponents, deferred and not
+forgotten. **Seven of them are now spent, by D22**: one flag per axis that adds
+½ to its exponent, because the fractional exponents that occur — the noise
+density `V/√Hz`, the correlations in `m·s⁻¹ᐟ²` — are halves, and a flag holds a
+half where an integer was before. A flag is zero in every dimension `New`
+builds, so no integral dimension changed its word. The integer accessors return
+the floor of a half exponent; `IsIntegral` and `Halves` are how a caller that
+takes a dimension apart finds out. Bit 63 stays reserved.
