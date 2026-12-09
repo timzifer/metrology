@@ -77,6 +77,7 @@ type Parser struct {
 	units      map[spelling]entry
 	kind       metrology.Kind
 	asciiMicro bool
+	roots      bool
 }
 
 // New returns a parser over the given units.
@@ -149,6 +150,31 @@ func (p Parser) Prefer(kind metrology.Kind) Parser {
 // "5 µs".
 func (p Parser) ASCIIMicro() Parser {
 	p.asciiMicro = true
+	return p
+}
+
+// Roots returns a copy of this parser that also reads square roots: "√Hz",
+// "nV/√Hz", "pA/√Hz", the half powers "Hz^0.5", "Hz^-0.5" and "Hz^(1/2)", and
+// the plain-text spelling "nV/rtHz" (D22).
+//
+// It is not the default, and that is the point of it. A root is the one thing
+// this parser can build that has a half exponent in its dimension, and a half
+// is not visible through [dimension.Dimension.Exponents]: a program written
+// before roots existed may take a dimension apart and read the floor of a half
+// as if it were the exponent. Such a program never meets one through a parser
+// it did not ask for roots, so the default parser reads "√" as an error, as it
+// always has.
+//
+// What is read is exact or an error. A root is taken by [metrology.Unit.Sqrt],
+// so "√kHz" — √1000, which no fraction holds — is an
+// [metrology.IrrationalError] and never a rounded factor, while "√MHz" is a
+// thousand √Hz exactly. A prefix is read where it multiplies, on the numerator:
+// "nV/√Hz" is the nanovolt per root hertz. "√Hz²" is refused as ambiguous —
+// "√(Hz²)" and "(√Hz)²" are what the library writes — and "rt" is read as a
+// root only in front of a spelling the parser knows and where the whole is not
+// one, the rule [Parser.ASCIIMicro] applies to the "u".
+func (p Parser) Roots() Parser {
+	p.roots = true
 	return p
 }
 

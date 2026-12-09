@@ -26,7 +26,7 @@
 // units it knows.
 //
 // See docs/README.md in the repository for the architecture and the reasoning
-// behind it. Design decisions are referenced throughout the code as D1 … D21,
+// behind it. Design decisions are referenced throughout the code as D1 … D22,
 // one page each under docs/decisions.
 package metrology
 

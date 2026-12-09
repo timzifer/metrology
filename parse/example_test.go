@@ -115,6 +115,23 @@ func ExampleParser_ASCIIMicro() {
 	// 20 µA
 }
 
+func ExampleParser_Roots() {
+	// A noise density, read by a parser that asks for roots. The default
+	// parser refuses "√", because a root has a half in its dimension (D22).
+	p := parse.Default().Roots()
+	for _, text := range []string{"4.2 nV/√Hz", "4.2 nV/Hz^0.5", "4.2 nV/rtHz"} {
+		m, err := p.Measurement(text)
+		fmt.Println(m, err)
+	}
+	_, err := parse.Measurement("4.2 nV/√Hz")
+	fmt.Println(err != nil)
+	// Output:
+	// 4.2 nV/√Hz <nil>
+	// 4.2 nV/√Hz <nil>
+	// 4.2 nV/√Hz <nil>
+	// true
+}
+
 func ExampleNew() {
 	// A program with units of its own parses them with the same code as the
 	// shipped catalogue: a parser is a value holding what it knows (D7).

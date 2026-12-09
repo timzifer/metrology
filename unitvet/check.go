@@ -31,6 +31,8 @@ func (c *checker) check(fn *ssa.Function) {
 				c.checkConversion(call, name)
 			case "Pow":
 				c.checkPower(call)
+			case "Sqrt":
+				c.checkRoot(call)
 			}
 		}
 	}
@@ -166,6 +168,25 @@ func describe(s scale) string {
 // checkPower reports a power of a point on a scale. It stands apart from the
 // other rules because it has one operand: the square of 20 °C is not 400 of
 // anything.
+// checkRoot reports the two square roots the run time refuses on the dimension
+// alone (D22): the root of a point on a scale, and the root of a dimension that
+// already carries a half, which would be a quarter. A root refused for its
+// factor — √kHz — is not reported: the factor is not in the table, and a
+// rule that guessed it would be the false positive D13 forbids.
+func (c *checker) checkRoot(call *ssa.Call) {
+	unit, known := c.resolve(call.Common().Args[len(call.Common().Args)-1])
+	if !known {
+		return
+	}
+	if unit.kind == metrology.Absolute {
+		c.report(call.Pos(), "Sqrt on an absolute unit; a point on a scale has no root")
+		return
+	}
+	if _, ok := unit.dim.Sqrt(); !ok {
+		c.report(call.Pos(), "Sqrt of %s: its exponents would be quarters, which no dimension holds", unit.dim)
+	}
+}
+
 func (c *checker) checkPower(call *ssa.Call) {
 	unit, known := c.resolve(raised(call.Common()))
 	if !known {

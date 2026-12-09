@@ -57,6 +57,11 @@ var (
 	// on. It is what a caller who ignored an error and went on computing gets,
 	// because every failed operation returns the zero value. See [NoScaleError].
 	ErrNoScale = errors.New("unit has no scale")
+
+	// ErrIrrational reports a square root whose factor is not a fraction:
+	// √kHz is √1000 hertz to the half, and no exact fraction holds √1000
+	// (D4, D22). See [IrrationalError].
+	ErrIrrational = errors.New("square root of the factor is irrational")
 )
 
 // errNotDecimal is what a [SyntaxError] wraps where the text has the wrong
@@ -149,6 +154,28 @@ func (e *NoScaleError) Error() string {
 
 // Is reports that every NoScaleError matches [ErrNoScale].
 func (e *NoScaleError) Is(target error) bool { return target == ErrNoScale }
+
+// IrrationalError reports a [Unit.Sqrt] whose factor has no exact square root.
+//
+// Every factor in this library is an exact fraction (D4), and the square root
+// of one is a fraction only where numerator and denominator are both squares —
+// √(1/1000000) is 1/1000, √(1/1000) is not anything a fraction can hold. A
+// rounded root would be a pre-rounded factor, which is the one thing D4
+// refuses, so the root fails instead. The same holds of an odd power of π
+// (D20): π^½ is not a π exponent.
+type IrrationalError struct {
+	Op     string // the operation that failed: "Sqrt"
+	Unit   string // the unit whose root was asked for, as it renders
+	Factor string // the factor that has no exact root
+}
+
+func (e *IrrationalError) Error() string {
+	return fmt.Sprintf("metrology: %s: the square root of %s is not exact: its factor %s has none that a fraction holds",
+		e.Op, e.Unit, e.Factor)
+}
+
+// Is reports that every IrrationalError matches [ErrIrrational].
+func (e *IrrationalError) Is(target error) bool { return target == ErrIrrational }
 
 // RangeError reports a magnitude that the requested numeric type cannot hold.
 //

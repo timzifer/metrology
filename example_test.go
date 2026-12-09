@@ -131,3 +131,27 @@ func ExampleMeasurement_MarshalJSON() {
 	fmt.Println(string(data), err)
 	// Output: {"inlet":"2.5 bar","ambient":"20 °C"} <nil>
 }
+
+func ExampleUnit_Sqrt() {
+	// The noise density of an amplifier is read per root hertz (D22).
+	rootHertz, err := hertz.Sqrt()
+	if err != nil {
+		panic(err)
+	}
+	density, err := volt.Per(rootHertz)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(density.Of(0.0000000042).Prefixed(), density.Dimension())
+
+	// A root is exact or an error: √1000 is no fraction, and D4 holds no
+	// rounded factor.
+	kilohertz := metrology.MustUnit(metrology.UnitDef{
+		Dimension: hertz.Dimension(), Symbol: hertz.Symbol(), Numerator: "1000",
+	})
+	_, err = kilohertz.Sqrt()
+	fmt.Println(errors.Is(err, metrology.ErrIrrational))
+	// Output:
+	// 4.2 nV/√Hz L²M¹T⁻⁵ᐟ²I⁻¹
+	// true
+}

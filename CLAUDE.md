@@ -2,7 +2,7 @@
 
 Read `docs/README.md` before making design choices. The pages under `docs/`
 hold the architecture and, more importantly, the reasoning — decisions are
-numbered D1 … D21, one page each under `docs/decisions/`, and referenced from
+numbered D1 … D22, one page each under `docs/decisions/`, and referenced from
 code comments. If a change contradicts a decision, the decision gets updated
 first, in the same pull request, with the reason. Silent divergence between
 `docs/` and the code is the failure mode to avoid.
@@ -187,6 +187,12 @@ to them, and they run out: a crossing conversion above `pi.MaxPrecision − 10`
 digits returns a `PrecisionError` rather than fewer correct digits than it
 promises. Never add a unit with a pre-multiplied π — see D4 and D20.
 
+**A root is exact or an error (D22).** `Unit.Sqrt` takes the root of the
+factor in integers and returns an `IrrationalError` where no fraction holds it —
+√kHz is √1000 — and never a rounded factor, which is what D4 refuses. Do not
+"help" it with `apd`'s square root or with a rounded fallback. Only halves are
+representable; a quarter is a `RangeError`.
+
 ## Commands
 
 ```sh
@@ -252,8 +258,15 @@ error branch that cannot fire usually means the error cannot occur.
 
 ## Things that will look like bugs but are not
 
-- `Dimension` reserves 8 unused bits (D5). They are held for fractional
-  exponents, which are deferred, not forgotten.
+- `Dimension.Time` and its siblings return the *floor* of a half exponent
+  (D22): T⁻⁵ᐟ² reads as −3 there and as 1 in `Halves`. That is not a bug but
+  the price of staying additive inside `v1` — an `Exponent` is an integer. Code
+  that takes a dimension apart asks `IsIntegral` first. Bit 63 of the word is
+  still reserved.
+- The default parser rejects `√Hz` and `Hz^0.5`. That is on purpose (D22): a
+  program written before halves existed would read their floors as exponents,
+  so roots are read only by `parse.Default().Roots()`. Do not make it the
+  default.
 - The default precision is deliberately modest, 20 significant digits. See D9 in
   `docs/decisions/` — the benchmark data is there; going higher costs measurably and
   buys nothing for physical measurements. decimal128 is one `NewEngine(34)` away.

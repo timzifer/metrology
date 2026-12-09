@@ -91,8 +91,9 @@ func TestBaseConstantsMatchNew(t *testing.T) {
 	}
 }
 
-// D5: the top byte is reserved for fractional exponents and must stay clear,
-// otherwise a later widening of the word changes existing values.
+// D5, D22: the top byte holds the half flags and bit 63, and must stay clear in
+// every dimension New builds, otherwise an integral dimension is a different
+// word than it was before halves existed.
 func TestReservedBitsStayZero(t *testing.T) {
 	d := dimension.New(dimension.Exponents{
 		Time: -1, Length: -1, Mass: -1, ElectricCurrent: -1,

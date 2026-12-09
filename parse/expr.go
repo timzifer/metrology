@@ -14,9 +14,14 @@ import (
 // state in full:
 //
 //	expression := factor { ("·" | "*" | "/") factor }
-//	factor     := atom [ exponent ]
+//	factor     := atom [ exponent ] | "√" atom
 //	atom       := symbol | "(" expression ")"
-//	exponent   := superscript digits | "^" [sign] digits
+//	exponent   := superscript digits | "^" [sign] digits [ ".5" ]
+//	            | "^(" [sign] digits "/2)"
+//
+// The root and the half powers are read only by a parser built with
+// [Parser.Roots] (D22); every other parser refuses them with a message that
+// names the option.
 //
 // The two operators bind equally and from the left, which is how a unit symbol
 // is read on a gauge and what the renderer assumes when it brackets J/(kg·K):
@@ -89,18 +94,45 @@ func (e *exprParser) expression() (metrology.Unit, int, error) {
 	}
 }
 
-// factor reads one atom and the exponent it may carry.
+// factor reads one atom and the exponent it may carry, or a root of an atom.
 func (e *exprParser) factor() (metrology.Unit, int, error) {
+	root := strings.HasPrefix(e.rest, "√")
+	if root {
+		if !e.parser.roots {
+			return metrology.Unit{}, 0, syntaxError(e.input, rootsOnly)
+		}
+		e.rest = e.rest[len("√"):]
+	}
 	u, power, err := e.atom()
 	if err != nil {
 		return metrology.Unit{}, 0, err
 	}
-	n, ok, err := e.exponent()
+	halves, ok, err := e.exponent()
 	if err != nil {
 		return metrology.Unit{}, 0, err
 	}
+	if root {
+		if ok {
+			// √Hz² is the root of a square to one reader and the square of a
+			// root to the next. The library writes neither, so it reads
+			// neither: a guess here is a wrong dimension half the time.
+			return metrology.Unit{}, 0, syntaxError(e.input,
+				"a root with an exponent is ambiguous: write √(x²) or (√x)²")
+		}
+		u, err = u.Sqrt()
+		return u, power, err
+	}
 	if !ok {
 		return u, power, nil
+	}
+	if halves%2 != 0 && !e.parser.roots {
+		return metrology.Unit{}, 0, syntaxError(e.input, rootsOnly)
+	}
+	// The bound is on the power that is computed, and a half power computes
+	// the whole one before it takes the root.
+	n := halves / 2
+	if halves%2 != 0 {
+		n = halves
 	}
 	total := power * abs(n)
 	if total > metrology.MaxPower {
@@ -109,8 +141,18 @@ func (e *exprParser) factor() (metrology.Unit, int, error) {
 		}
 	}
 	u, err = u.Pow(n)
+	if err != nil || halves%2 == 0 {
+		return u, total, err
+	}
+	// Hz^-0.5 is √(Hz⁻¹): the whole power first, then the one root, so that a
+	// half power is read by the same exact step as "√" is.
+	u, err = u.Sqrt()
 	return u, total, err
 }
+
+// rootsOnly is the message for a root or a half power read by a parser that
+// did not ask for them (D22).
+const rootsOnly = "a square root or a half power is read only by a parser built with Parser.Roots"
 
 // atom reads a symbol or a bracketed expression.
 func (e *exprParser) atom() (metrology.Unit, int, error) {
@@ -132,6 +174,15 @@ func (e *exprParser) atom() (metrology.Unit, int, error) {
 		return metrology.Unit{}, 0, syntaxError(e.input, "expected a unit symbol")
 	}
 	u, ok := e.parser.lookup(text)
+	if !ok && e.parser.roots && strings.HasPrefix(text, "rt") {
+		// The plain-text root of D22, and only in front of a spelling this
+		// parser knows: "rtHz" is √Hz, and a unit of a caller's own spelled
+		// with a leading "rt" was found above and never gets here.
+		if base, found := e.parser.lookup(text[len("rt"):]); found {
+			root, err := base.Sqrt()
+			return root, 1, err
+		}
+	}
 	if !ok {
 		return metrology.Unit{}, 0, &UnknownUnitError{Input: e.input, Symbol: text}
 	}
@@ -169,8 +220,11 @@ func (e *exprParser) symbol() string {
 	return text
 }
 
-// exponent reads the power a symbol is raised to, in either spelling, and
+// exponent reads the power a symbol is raised to, in any of its spellings, and
 // reports whether there was one.
+//
+// The power is counted in halves, so that ^0.5 and ^(1/2) are 1 and m³ is 6:
+// the caller decides whether a half is something this parser reads (D22).
 func (e *exprParser) exponent() (int, bool, error) {
 	if end := superscriptRunLen(e.rest); end > 0 {
 		text := e.rest[:end]
@@ -179,12 +233,64 @@ func (e *exprParser) exponent() (int, bool, error) {
 		if !ok {
 			return 0, false, syntaxError(e.input, "not an exponent: "+strconv.Quote(text))
 		}
-		return n, true, nil
+		if err := bounded(n); err != nil {
+			return 0, false, err
+		}
+		return 2 * n, true, nil
 	}
 	if !strings.HasPrefix(e.rest, "^") {
 		return 0, false, nil
 	}
 	rest := e.rest[1:]
+	if strings.HasPrefix(rest, "(") {
+		return e.fraction(rest[1:])
+	}
+	n, end, err := e.integer(rest)
+	if err != nil {
+		return 0, false, err
+	}
+	halves := 2 * n
+	if strings.HasPrefix(rest[end:], ".5") {
+		// A half power written as a decimal. -0.5 is minus a half, which is
+		// why the sign is read from the text and not from n, which is zero.
+		end += len(".5")
+		if strings.HasPrefix(rest, "-") {
+			halves--
+		} else {
+			halves++
+		}
+	}
+	e.rest = rest[end:]
+	return halves, true, nil
+}
+
+// fraction reads the bracketed power "(n/2)" or "(n/1)", the bracket already
+// consumed. A denominator other than one or two is a power no dimension holds
+// (D22), and is refused as one.
+func (e *exprParser) fraction(rest string) (int, bool, error) {
+	n, end, err := e.integer(rest)
+	if err != nil {
+		return 0, false, err
+	}
+	rest = rest[end:]
+	var halves int
+	switch {
+	case strings.HasPrefix(rest, "/2)"):
+		halves, rest = n, rest[len("/2)"):]
+	case strings.HasPrefix(rest, "/1)"):
+		halves, rest = 2*n, rest[len("/1)"):]
+	case strings.HasPrefix(rest, ")"):
+		halves, rest = 2*n, rest[len(")"):]
+	default:
+		return 0, false, syntaxError(e.input, "not an exponent: only a whole or a half power is read")
+	}
+	e.rest = rest
+	return halves, true, nil
+}
+
+// integer reads an optionally signed run of digits and returns its value and
+// length.
+func (e *exprParser) integer(rest string) (int, int, error) {
 	end := 0
 	if strings.HasPrefix(rest, "-") || strings.HasPrefix(rest, "+") {
 		end++
@@ -194,10 +300,22 @@ func (e *exprParser) exponent() (int, bool, error) {
 	}
 	n, err := strconv.Atoi(rest[:end])
 	if err != nil {
-		return 0, false, syntaxError(e.input, "not an exponent: "+strconv.Quote(rest[:end]))
+		return 0, 0, syntaxError(e.input, "not an exponent: "+strconv.Quote(rest[:end]))
 	}
-	e.rest = rest[end:]
-	return n, true, nil
+	if err := bounded(n); err != nil {
+		return 0, 0, err
+	}
+	return n, end, nil
+}
+
+// bounded refuses a power beyond [metrology.MaxPower] as it is read, before it
+// is counted in halves: doubling a number near the range of an int would wrap
+// it into one that passes every later check.
+func bounded(n int) error {
+	if n < -metrology.MaxPower || n > metrology.MaxPower {
+		return &metrology.RangeError{Op: "parse", Value: strconv.Itoa(n), Type: "a dimension exponent"}
+	}
+	return nil
 }
 
 // superscriptRunLen returns the length in bytes of the superscript digits at
@@ -222,5 +340,5 @@ func (e *exprParser) space() {
 
 // isOperator reports whether r joins two units rather than spelling one.
 func isOperator(r rune) bool {
-	return r == '·' || r == '*' || r == '/' || r == '(' || r == ')' || r == '^'
+	return r == '·' || r == '*' || r == '/' || r == '(' || r == ')' || r == '^' || r == '√'
 }
