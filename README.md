@@ -5,6 +5,9 @@
 [![CI](https://github.com/timzifer/metrology/actions/workflows/ci.yml/badge.svg)](https://github.com/timzifer/metrology/actions/workflows/ci.yml)
 [![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Ftimzifer%2Fmetrology%2Fbadges%2Fcoverage.json)](https://github.com/timzifer/metrology/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/timzifer/metrology.svg)](https://pkg.go.dev/github.com/timzifer/metrology)
+[![Release](https://img.shields.io/github/v/release/timzifer/metrology?sort=semver)](https://github.com/timzifer/metrology/releases)
+[![Go version](https://img.shields.io/github/go-mod/go-version/timzifer/metrology)](go.mod)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A Go library for physical quantities: exact decimal arithmetic, runtime
 dimensional analysis, and one package per quantity so that autocompletion doubles
